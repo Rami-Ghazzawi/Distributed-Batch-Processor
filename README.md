@@ -1,13 +1,14 @@
 # Distributed Batch Processor
 
-A C++17 batch processor. **Today:** multithreaded on one machine.
-**Goal:** a coordinator-worker system over TCP.
+A C++17 batch processor, built step by step. **Today:** a multithreaded
+processor, and a TCP coordinator that distributes jobs to several worker
+processes on one machine (loopback). **Next:** failure handling.
 
 ## Status
 
 - [x] Milestone 1: Sequential batch processor
 - [x] Milestone 2: Multithreaded execution (worker pool + job queue)
-- [x] Milestone 3: Coordinator and workers over TCP
+- [x] Milestone 3 (prototyoe): Coordinator and workers over TCP
 - [ ] Milestone 4: Task states and scheduling
 - [ ] Milestone 5: Failure detection and retries
 
@@ -24,7 +25,30 @@ jobs file -> parse/validate -> vector<job> (each job has a unique index)
                   |
         join() -> print results and total time
 ```
+## TCP version (prototype)
 
+```
+coordinator: queue of jobs -> one thread per connected worker
+   thread: pop job -> send "id n" -> wait for "id count" -> store at job index
+worker (separate process): receive job -> count primes -> send reply
+```
+
+- Messages use a 4-byte length prefix (network byte order), with a size limit.
+- The coordinator validates every reply: format, matching job id, non-negative count.
+- If a worker disconnects mid-job, that job is reported as `FAILED` (no retry yet).
+- The coordinator listens on `127.0.0.1:5000` only.
+
+Build and run (three terminals, or start the workers in the background):
+
+```bash
+g++ -std=c++17 -O2 -pthread network/coordinator_jobs.cpp -o build/coordinator_jobs
+g++ -std=c++17 -O2 -pthread network/worker.cpp -o build/worker
+./build/coordinator_jobs        # waits for 3 workers, runs 12 built-in jobs
+./build/worker                  # start 3 of these
+```
+
+Current limits: 3 workers and 12 jobs are hardcoded, everything runs on one
+machine, and the coordinator waits until all 3 workers have connected.
 - **Workload:** count primes below N (CPU-bound, deterministic, easy to verify).
 - **JobQueue:** workers sleep when it is empty; after `close()` they finish
   the remaining jobs and exit. `push()` after `close()` returns `false`.
@@ -83,7 +107,10 @@ pool with no reports. Test programs are in `experiments/`.
 
 ## Limitations
 
-Single machine only. No network, no persistence, no failure handling yet.
+- Distribution is multi-process on one host, not multi-machine.
+- No retry: a job lost to a worker crash stays `FAILED`.
+- No timeouts: a hung (not crashed) worker blocks its thread.
+- No persistence: a coordinator crash loses all state.
 
 ## Roadmap
 
