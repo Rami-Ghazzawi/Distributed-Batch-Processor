@@ -7,7 +7,7 @@ A C++17 batch processor. **Today:** multithreaded on one machine.
 
 - [x] Milestone 1: Sequential batch processor
 - [x] Milestone 2: Multithreaded execution (worker pool + job queue)
-- [ ] Milestone 3: Coordinator and workers over TCP
+- [x] Milestone 3: Coordinator and workers over TCP
 - [ ] Milestone 4: Task states and scheduling
 - [ ] Milestone 5: Failure detection and retries
 
