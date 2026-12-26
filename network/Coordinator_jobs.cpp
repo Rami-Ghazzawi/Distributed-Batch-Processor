@@ -17,7 +17,7 @@
 void serve_worker(int fd, int id, JobQueue &queue, std::vector<long long> &results)
 {
     std::cout << "Worker " << id << " started.\n";
-    job current;
+    job current{};
     while (queue.pop(current))
     {
         std::string message = std::to_string(current.id) + " " + std::to_string(current.n);
@@ -52,7 +52,14 @@ void serve_worker(int fd, int id, JobQueue &queue, std::vector<long long> &resul
             std::cerr << "Mismatch in job id.\n";
             break;
         }
-        results[current.id] = result;
+        if (result < 0)
+        {
+            std::cerr << "Worker " << id
+                      << ": Invalid result for job "
+                      << current.id << '\n';
+            break;
+        }
+        results[current.index] = result;
         std::cout << "Worker " << id
                   << " completed job " << current.id
                   << " | Result: " << result << '\n';
@@ -68,6 +75,7 @@ int main()
     if (server_fd < 0)
     {
         perror("socket");
+        close(server_fd);
         return 1;
     }
     sockaddr_in addr{};
@@ -79,6 +87,16 @@ int main()
         close(server_fd);
         return 1;
     }
+    int opt = 1;
+
+    if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR,
+                   &opt, sizeof(opt)) < 0)
+    {
+        perror("setsockopt");
+        close(server_fd);
+        return 1;
+    }
+
     if (bind(server_fd, (sockaddr *)&addr, sizeof(addr)) < 0)
     {
         perror("bind");
@@ -91,6 +109,7 @@ int main()
         close(server_fd);
         return 1;
     }
+
     JobQueue queue;
     for (int i = 1; i <= 12; i++)
     {
@@ -101,6 +120,7 @@ int main()
         if (!queue.push(j))
         {
             std::cerr << "Faild to push a job.\n";
+            close(server_fd);
             return 1;
         }
     }
@@ -126,6 +146,10 @@ int main()
             std::ref(queue),
             std::ref(results));
     }
+    for (auto &t : threads)
+    {
+        t.join();
+    }
     for (int i = 0; i < 12; i++)
     {
         if (results[i] == -1)
@@ -137,10 +161,6 @@ int main()
             std::cout << "Job " << i + 1
                       << ": " << results[i] << '\n';
         }
-    }
-    for (auto &t : threads)
-    {
-        t.join();
     }
 
     close(server_fd);
